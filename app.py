@@ -42,8 +42,10 @@ user_temp_url = {}
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
     if not user: return None
+    
     tier = user.get('tier', 'free')
     expiry_str = user.get('expiry_date', '')
+
     if tier != 'free' and expiry_str:
         try:
             expiry_date = datetime.strptime(expiry_str, '%Y-%m-%d')
@@ -82,7 +84,7 @@ def can_download(uid):
         u = get_user(uid)
     limit = 10 if tier == 'silver' else 2
     if u['daily_count'] >= limit:
-        msg = f"⚠️ {tier.upper()} User များအတွက် တစ်ရက်လျှင် {limit} ခုသာ ဒေါင်းလုဒ်ရပါမည်။" if u['lang'] == 'my' else f"⚠️ Daily limit is {limit} for {tier.upper()} users."
+        msg = f"⚠️ {tier.upper()} User များအတွက် တစ်ရက်လျှင် {limit} ခုသာ ဒေါင်းလုဒ်ရပါမည်။" if u['lang'] == 'my' else f"⚠️ Daily limit is {limit}."
         return False, msg
     return True, ""
 
@@ -113,7 +115,7 @@ async def handle_text(event):
 
     if event.text in ["👤 My Profile", "👤 ကျွန်ုပ်၏ Profile"]:
         limit_val = "10" if u['tier'] == 'silver' else ("Unlimited" if u['tier'] == 'gold' else "2")
-        exp = u['expiry_date'] or ("သက်တမ်းမရှိ" if lang == 'my' else "No Active Plan")
+        exp = u['expiry_date'] if u['expiry_date'] else ("သက်တမ်းမရှိ" if lang == 'my' else "No Active Plan")
         msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Plan: {u['tier'].upper()}\n📅 Expiry: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
         await event.respond(msg)
 
