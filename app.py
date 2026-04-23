@@ -42,10 +42,8 @@ user_temp_url = {}
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
     if not user: return None
-    
     tier = user.get('tier', 'free')
     expiry_str = user.get('expiry_date', '')
-
     if tier != 'free' and expiry_str:
         try:
             expiry_date = datetime.strptime(expiry_str, '%Y-%m-%d')
@@ -64,19 +62,23 @@ def init_user(uid):
             'last_download_date': datetime.now().strftime('%Y-%m-%d')
         })
 
-# --- 4. KEYBOARDS (Button ၄ ခုစလုံး အပြည့်အစုံ) ---
+# --- 4. KEYBOARDS (Button ၄ ခုစလုံး အသေအချာပါသည်) ---
 def main_menu_btns(lang):
     if lang == 'my':
-        return [[Button.text("👤 ကျွန်ုပ်၏ Profile", resize=True), Button.text("💎 Premium ဝယ်ယူရန်")],
-                [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]]
-    return [[Button.text("👤 My Profile", resize=True), Button.text("💎 Buy Premium")],
-            [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]]
+        return [
+            [Button.text("👤 ကျွန်ုပ်၏ Profile", resize=True), Button.text("💎 Premium ဝယ်ယူရန်")],
+            [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]
+        ]
+    return [
+        [Button.text("👤 My Profile", resize=True), Button.text("💎 Buy Premium")],
+        [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]
+    ]
 
 # --- 5. LIMIT LOGIC ---
 def can_download(uid):
     u = get_user(uid)
     if not u: return False, "Error"
-    tier = u['tier']
+    tier = u['tier'].lower()
     if tier == 'gold': return True, "" 
     today = datetime.now().strftime('%Y-%m-%d')
     if u.get('last_download_date') != today:
@@ -84,7 +86,7 @@ def can_download(uid):
         u = get_user(uid)
     limit = 10 if tier == 'silver' else 2
     if u['daily_count'] >= limit:
-        msg = f"⚠️ {tier.upper()} User များအတွက် တစ်ရက်လျှင် {limit} ခုသာ ဒေါင်းလုဒ်ရပါမည်။" if u['lang'] == 'my' else f"⚠️ Daily limit is {limit}."
+        msg = f"⚠️ တစ်ရက်လျှင် {limit} ခုသာ ဒေါင်းလုဒ်ရပါမည်။" if u['lang'] == 'my' else f"⚠️ Daily limit is {limit}."
         return False, msg
     return True, ""
 
@@ -103,7 +105,7 @@ async def set_lang(event):
     lang = event.data.decode().split('_')[1]
     uid = event.sender_id
     users_ref.child(str(uid)).update({'lang': lang})
-    await event.edit("✅ အဆင်သင့်ဖြစ်ပါပြီ။" if lang == 'my' else "✅ Bot is ready!", buttons=main_menu_btns(lang))
+    await event.edit("✅ Bot is ready!", buttons=main_menu_btns(lang))
 
 @client.on(events.NewMessage)
 async def handle_text(event):
@@ -115,7 +117,7 @@ async def handle_text(event):
 
     if event.text in ["👤 My Profile", "👤 ကျွန်ုပ်၏ Profile"]:
         limit_val = "10" if u['tier'] == 'silver' else ("Unlimited" if u['tier'] == 'gold' else "2")
-        exp = u['expiry_date'] if u['expiry_date'] else ("သက်တမ်းမရှိ" if lang == 'my' else "No Active Plan")
+        exp = u['expiry_date'] or ("သက်တမ်းမရှိ" if lang == 'my' else "No Active Plan")
         msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Plan: {u['tier'].upper()}\n📅 Expiry: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
         await event.respond(msg)
 
@@ -123,58 +125,56 @@ async def handle_text(event):
         if lang == 'my':
             pay_msg = f"""💎 **Premium Upgrade Plans**
 ━━━━━━━━━━━━━━━━━━
-   ** FREE PLAN **
+🆓 **FREE PLAN**
 • တစ်ရက်လျှင် ၂ ခု ဒေါင်းနိုင်မည်။
 • ဗီဒီယိုတစ်ခုစီ၏ အနိမ့်ဆုံး Quality သာ ရွေးချယ်နိုင်မည်။
 • သက်တမ်း မရှိ (အမြဲတမ်း)။
 
-🥈 **SILVER PLAN - 3,000 MMK (or) 1$ with any Crypto**
+🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
 • တစ်ရက်လျှင် ၁၀ ခု ဒေါင်းနိုင်မည်။
-• HD / 4K Quality အကုန်ရွေးချယ်နိုင်မည်။
-• သက်တမ်း ၃၀ ရက်။
+• Quality အကုန်ရွေးချယ်နိုင်မည်။ 
+• ဖိုင်ဆိုဒ် **2GB အထိ** ဒေါင်းလုဒ်ဆွဲနိုင်မည်။
+• သက်တမ်း **ရက်ပေါင်း ၃၀**။
 
-🥇 **GOLD PLAN - 5,000 MMK (or) 1.5$ with any Crypto**
+🥇 **GOLD PLAN - 5,000 MMK (or) 1.5 USDT**
 • Unlimited (ကန့်သတ်ချက်မရှိ) ဒေါင်းနိုင်မည်။
-• HD / 4K Quality အကုန်ရွေးချယ်နိုင်မည်။
-• သက်တမ်း ၃၀ ရက်။
+• Quality အကုန်ရွေးချယ်နိုင်မည်။
+• ဖိုင်ဆိုဒ် **2GB အထိ** ဒေါင်းလုဒ်ဆွဲနိုင်မည်။
+• သက်တမ်း **ရက်ပေါင်း ၃၀**။
 
 💳 **ငွေပေးချေရန်နည်းလမ်းများ**
 💰 KBZPay/AYAPay: `09695616691` (Thet Oo)
-🌐 BEP20: `0x56824c51be35937da7E60a6223E82cD1795984cC`
-
+🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
 ⚠️ **မှတ်ချက်:** Note တွင် သင်၏ ID: `{uid}` ကို မဖြစ်မနေထည့်ပေးပါ။
 ━━━━━━━━━━━━━━━━━━"""
         else:
             pay_msg = f"""💎 **Premium Upgrade Plans**
 ━━━━━━━━━━━━━━━━━━
-   ** FREE PLAN **
-• 2 downloads per day.
-• Lowest quality available only.
+🆓 **FREE PLAN**
+• 2 downloads per day. Lowest quality only.
 • No Expiry (Lifetime).
 
-🥈 **SILVER PLAN - 3,000 MMK (or) 1$ with any Crypto**
-• 10 downloads per day.
-• HD / 4K Quality available.
-• 30 Days Validity.
+🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
+• 10 downloads per day. All qualities.
+• Supports files up to **2GB**.
+• Validity: **30 Days**.
 
-🥇 **GOLD PLAN - 5,000 MMK (or) 1.5$ with any Crypto**
-• Unlimited downloads.
-• HD / 4K Quality available.
-• 30 Days Validity.
+🥇 **GOLD PLAN - 5,000 MMK (or) 1.5 USDT**
+• Unlimited downloads. All qualities.
+• Supports files up to **2GB**.
+• Validity: **30 Days**.
 
-💳 **Payment Methods**
-💰 KBZPay/AYAPay: `09695616691` (Thet Oo)
-🌐 BEP20: `0x56824c51be35937da7E60a6223E82cD1795984cC`
-
-⚠️ **Note:** Please include your ID: `{uid}` in the payment note.
+💰 KBZPay/AYAPay: `09695616691`
+🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
+⚠️ **Note:** Include your ID: `{uid}` in payment note.
 ━━━━━━━━━━━━━━━━━━"""
         await event.respond(pay_msg)
 
     elif event.text in ["🌐 Language", "🌐 ဘာသာစကား (Language)"]:
         await start(event)
-
+        
     elif event.text in ["📝 Report / Upgrade", "📝 Report"]:
-        msg = "📝 အခက်အခဲရှိပါက @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for issues."
+        msg = "📝 အခက်အခဲရှိပါက @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for any issues."
         await event.respond(msg)
 
     elif event.text.startswith('http'):
@@ -204,15 +204,19 @@ async def process_dl(event):
             info = ydl.extract_info(user_temp_url[uid], download=False)
             all_h = sorted([f.get('height') for f in info.get('formats', []) if f.get('height')])
             if u['tier'] == 'free' and int(res) != all_h[0]:
-                await event.answer("🔒 Premium ဝယ်ယူရန် လိုအပ်ပါသည်။", alert=True); return
+                await event.answer("🔒 Premium required for this quality.", alert=True); return
     except: pass
     allowed, err = can_download(uid)
     if not allowed: await event.answer(err, alert=True); return
-    wait_msg = await event.edit("🚀 Starting download...")
+    wait_msg = await event.edit("🚀 Starting download (2GB Support)...")
     path = f"downloads/{uid}_{int(time.time())}.mp4"
     if not os.path.exists('downloads'): os.makedirs('downloads')
     try:
-        ydl_opts = {'format': f'bestvideo[height<={res}]+bestaudio/best', 'outtmpl': path, 'merge_output_format': 'mp4', 'quiet': True}
+        ydl_opts = {
+            'format': f'bestvideo[height<={res}]+bestaudio/best', 
+            'outtmpl': path, 'merge_output_format': 'mp4', 'quiet': True,
+            'max_filesize': 2000 * 1024 * 1024 
+        }
         with YoutubeDL(ydl_opts) as ydl: ydl.download([user_temp_url[uid]])
         await wait_msg.edit("⬆️ Uploading to Telegram...")
         await client.send_file(event.chat_id, path, caption=f"✅ {res}p Complete.", supports_streaming=True)
@@ -221,7 +225,7 @@ async def process_dl(event):
         await wait_msg.delete()
     except Exception as e: await event.respond(f"❌ Error: {e}")
 
-# --- 7. FLASK DASHBOARD ---
+# --- 7. FLASK DASHBOARD (သေချာထည့်ပေးထားသည်) ---
 @app.route('/')
 def index():
     all_users = users_ref.get() or {}
@@ -238,10 +242,6 @@ def index():
 @app.route('/edit/<int:uid>', methods=['POST'])
 def edit_user(uid):
     tier, exp = request.form.get('tier'), request.form.get('expiry_date')
-    u = get_user(uid)
-    if u and u.get('tier') != tier:
-        amt = 3000 if tier == 'silver' else 5000 if tier == 'gold' else 0
-        if amt > 0: logs_ref.push({'date': datetime.now().strftime('%Y-%m-%d %H:%M'), 'user_id': uid, 'amount': amt, 'plan': tier.upper()})
     users_ref.child(str(uid)).update({'tier': tier, 'expiry_date': exp})
     return redirect(url_for('index'))
 
