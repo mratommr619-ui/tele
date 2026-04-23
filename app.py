@@ -5,7 +5,7 @@ import sys
 import subprocess
 from datetime import datetime
 from threading import Thread
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for
 
 # --- 1. AUTO UPDATE YT-DLP ---
 def update_ytdlp():
@@ -37,7 +37,7 @@ app = Flask(__name__)
 app.secret_key = "universal_super_key_fixed"
 user_temp_url = {}
 
-# --- 3. DATABASE LOGIC (Auto-Downgrade) ---
+# --- 3. DATABASE LOGIC ---
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
     if not user: return None
@@ -61,7 +61,7 @@ def init_user(uid):
             'last_download_date': datetime.now().strftime('%Y-%m-%d')
         })
 
-# --- 4. KEYBOARDS (Button ၄ ခုစလုံး အပြည့်အစုံ) ---
+# --- 4. KEYBOARDS (ခလုတ် ၄ ခုစလုံး အသေအချာပါသည်) ---
 def main_menu_btns(lang):
     if lang == 'my':
         return [
@@ -73,7 +73,7 @@ def main_menu_btns(lang):
         [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]
     ]
 
-# --- 5. LIMIT LOGIC (2GB Support) ---
+# --- 5. LIMIT LOGIC ---
 def can_download(uid):
     u = get_user(uid)
     if not u: return False, "Error"
@@ -85,7 +85,7 @@ def can_download(uid):
         u = get_user(uid)
     limit = 10 if tier == 'silver' else 2
     if u['daily_count'] >= limit:
-        msg = f"⚠️ Daily limit is {limit}."
+        msg = f"⚠️ တစ်ရက်လျှင် {limit} ခုသာ ရပါမည်။" if u['lang'] == 'my' else f"⚠️ Daily limit is {limit}."
         return False, msg
     return True, ""
 
@@ -105,10 +105,9 @@ async def set_lang(event):
     uid = event.sender_id
     users_ref.child(str(uid)).update({'lang': lang})
     
-    # Language ရွေးတဲ့ Inline စာကို ဖျက်မယ် (စာတွေထပ်မနေအောင်)
+    # စာတွေထပ်မနေအောင် Inline စာကို Delete လုပ်ပြီး ခလုတ်ပါတဲ့ စာအသစ်ပို့မယ်
     await event.delete()
     msg = "✅ အဆင်သင့်ဖြစ်ပါပြီ။" if lang == 'my' else "✅ Bot is ready!"
-    # ခလုတ်တက်လာအောင် စာအသစ်ပို့မယ်
     await client.send_message(uid, msg, buttons=main_menu_btns(lang))
 
 @client.on(events.NewMessage)
@@ -122,7 +121,7 @@ async def handle_text(event):
     if event.text in ["👤 My Profile", "👤 ကျွန်ုပ်၏ Profile"]:
         limit_val = "10" if u['tier'] == 'silver' else ("Unlimited" if u['tier'] == 'gold' else "2")
         exp = u['expiry_date'] or ("Lifetime" if lang == 'en' else "သက်တမ်းမရှိ")
-        msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Tier: {u['tier'].upper()}\n📅 Exp: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
+        msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Plan: {u['tier'].upper()}\n📅 Expiry: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
         await event.respond(msg)
 
     elif event.text in ["💎 Buy Premium", "💎 Premium ဝယ်ယူရန်"]:
@@ -130,13 +129,11 @@ async def handle_text(event):
             pay_msg = f"""💎 **Premium Upgrade Plans**
 ━━━━━━━━━━━━━━━━━━
 🆓 **FREE PLAN**
-• တစ်ရက်လျှင် ၂ ခု ဒေါင်းနိုင်မည်။
-• အနိမ့်ဆုံး Quality သာ ရွေးချယ်နိုင်မည်။
-• သက်တမ်း မရှိ (အမြဲတမ်း)။
+• တစ်ရက် ၂ ခု၊ အနိမ့်ဆုံး Quality သာရမည်။
+• ဖိုင်ဆိုဒ် ကန့်သတ်ချက် ရှိမည်။
 
 🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
-• တစ်ရက်လျှင် ၁၀ ခု ဒေါင်းနိုင်မည်။
-• HD / 4K Quality အကုန်ရမည်။
+• တစ်ရက် ၁၀ ခု၊ HD / 4K အကုန်ရမည်။
 • ဖိုင်ဆိုဒ် **2GB အထိ** ဒေါင်းနိုင်မည်။
 • သက်တမ်း **ရက်ပေါင်း ၃၀**။
 
@@ -148,13 +145,13 @@ async def handle_text(event):
 💳 **ငွေပေးချေရန်နည်းလမ်းများ**
 💰 KBZPay: `09695616691` (Thet Oo)
 🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
-⚠️ **Note:** Note တွင် သင်၏ ID: `{uid}` ကို ထည့်ပေးပါ။
+⚠️ Note တွင် သင်၏ ID: `{uid}` ကို မဖြစ်မနေထည့်ပေးပါ။
 ━━━━━━━━━━━━━━━━━━"""
         else:
             pay_msg = f"""💎 **Premium Upgrade Plans**
 ━━━━━━━━━━━━━━━━━━
 🆓 **FREE PLAN**
-• 2 downloads/day, lowest quality only.
+• 2 downloads/day, lowest quality.
 • Lifetime validity.
 
 🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
@@ -169,7 +166,7 @@ async def handle_text(event):
 
 💰 KBZPay: `09695616691`
 🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
-⚠️ **Note:** Include your ID: `{uid}` in note.
+⚠️ **Note:** Include your ID: `{uid}` in payment note.
 ━━━━━━━━━━━━━━━━━━"""
         await event.respond(pay_msg)
 
@@ -177,12 +174,13 @@ async def handle_text(event):
         await start(event)
         
     elif event.text in ["📝 Report / Upgrade"]:
-        await event.respond("Contact @AdminUsername for support.")
+        msg = "📝 အကူအညီအတွက် @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for support."
+        await event.respond(msg)
 
     elif event.text.startswith('http'):
         user_temp_url[uid] = event.text
         try:
-            with YoutubeDL({'quiet': True, 'no_warnings': True}) as ydl:
+            with YoutubeDL({'quiet': True}) as ydl:
                 info = ydl.extract_info(event.text, download=False)
                 formats = sorted([f for f in info.get('formats', []) if f.get('height')], key=lambda x: x['height'])
                 lowest_h = formats[0]['height'] if formats else None
