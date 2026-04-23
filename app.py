@@ -34,10 +34,10 @@ from telethon import TelegramClient, events, Button
 from yt_dlp import YoutubeDL
 
 app = Flask(__name__)
-app.secret_key = "universal_super_key_fixed"
+app.secret_key = "ultimate_final_key"
 user_temp_url = {}
 
-# --- 3. DATABASE LOGIC ---
+# --- 3. DATABASE LOGIC (Auto-Downgrade) ---
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
     if not user: return None
@@ -61,7 +61,7 @@ def init_user(uid):
             'last_download_date': datetime.now().strftime('%Y-%m-%d')
         })
 
-# --- 4. KEYBOARDS (ခလုတ် ၄ ခုစလုံး အသေအချာပါသည်) ---
+# --- 4. KEYBOARDS (Menu Buttons ၄ ခုစလုံး) ---
 def main_menu_btns(lang):
     if lang == 'my':
         return [
@@ -85,7 +85,7 @@ def can_download(uid):
         u = get_user(uid)
     limit = 10 if tier == 'silver' else 2
     if u['daily_count'] >= limit:
-        msg = f"⚠️ တစ်ရက်လျှင် {limit} ခုသာ ရပါမည်။" if u['lang'] == 'my' else f"⚠️ Daily limit is {limit}."
+        msg = f"⚠️ Daily limit is {limit}."
         return False, msg
     return True, ""
 
@@ -105,9 +105,11 @@ async def set_lang(event):
     uid = event.sender_id
     users_ref.child(str(uid)).update({'lang': lang})
     
-    # စာတွေထပ်မနေအောင် Inline စာကို Delete လုပ်ပြီး ခလုတ်ပါတဲ့ စာအသစ်ပို့မယ်
+    # စာတွေထပ်မနေအောင် Language ရွေးတဲ့စာကို ဖျက်မယ်
     await event.delete()
+    
     msg = "✅ အဆင်သင့်ဖြစ်ပါပြီ။" if lang == 'my' else "✅ Bot is ready!"
+    # Menu Buttons တက်လာအောင် စာအသစ်ပို့မယ်
     await client.send_message(uid, msg, buttons=main_menu_btns(lang))
 
 @client.on(events.NewMessage)
@@ -121,7 +123,7 @@ async def handle_text(event):
     if event.text in ["👤 My Profile", "👤 ကျွန်ုပ်၏ Profile"]:
         limit_val = "10" if u['tier'] == 'silver' else ("Unlimited" if u['tier'] == 'gold' else "2")
         exp = u['expiry_date'] or ("Lifetime" if lang == 'en' else "သက်တမ်းမရှိ")
-        msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Plan: {u['tier'].upper()}\n📅 Expiry: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
+        msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Tier: {u['tier'].upper()}\n📅 Exp: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
         await event.respond(msg)
 
     elif event.text in ["💎 Buy Premium", "💎 Premium ဝယ်ယူရန်"]:
@@ -130,7 +132,6 @@ async def handle_text(event):
 ━━━━━━━━━━━━━━━━━━
 🆓 **FREE PLAN**
 • တစ်ရက် ၂ ခု၊ အနိမ့်ဆုံး Quality သာရမည်။
-• ဖိုင်ဆိုဒ် ကန့်သတ်ချက် ရှိမည်။
 
 🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
 • တစ်ရက် ၁၀ ခု၊ HD / 4K အကုန်ရမည်။
@@ -142,7 +143,7 @@ async def handle_text(event):
 • ဖိုင်ဆိုဒ် **2GB အထိ** ဒေါင်းနိုင်မည်။
 • သက်တမ်း **ရက်ပေါင်း ၃၀**။
 
-💳 **ငွေပေးချေရန်နည်းလမ်းများ**
+💳 **Payment Methods**
 💰 KBZPay: `09695616691` (Thet Oo)
 🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
 ⚠️ Note တွင် သင်၏ ID: `{uid}` ကို မဖြစ်မနေထည့်ပေးပါ။
@@ -150,23 +151,17 @@ async def handle_text(event):
         else:
             pay_msg = f"""💎 **Premium Upgrade Plans**
 ━━━━━━━━━━━━━━━━━━
-🆓 **FREE PLAN**
-• 2 downloads/day, lowest quality.
-• Lifetime validity.
-
-🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
-• 10 downloads/day. HD/4K enabled.
-• Supports files up to **2GB**.
+🆓 **FREE PLAN** - 2 downloads/day, low quality.
+🥈 **SILVER - 3,000 MMK (or) 1.0 USDT**
+• 10 downloads/day. HD/4K enabled. 2GB size support.
 • Validity: **30 Days**.
-
-🥇 **GOLD PLAN - 5,000 MMK (or) 1.5 USDT**
-• Unlimited downloads. HD/4K enabled.
-• Supports files up to **2GB**.
+🥇 **GOLD - 5,000 MMK (or) 1.5 USDT**
+• Unlimited downloads. 2GB size support.
 • Validity: **30 Days**.
 
 💰 KBZPay: `09695616691`
-🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
-⚠️ **Note:** Include your ID: `{uid}` in payment note.
+🌐 BEP20: `0x56824c51be35937da7E60a6223E82cD1795984cC`
+⚠️ Note: Include ID: `{uid}` in note.
 ━━━━━━━━━━━━━━━━━━"""
         await event.respond(pay_msg)
 
@@ -174,7 +169,7 @@ async def handle_text(event):
         await start(event)
         
     elif event.text in ["📝 Report / Upgrade"]:
-        msg = "📝 အကူအညီအတွက် @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for support."
+        msg = "📝 Contact @AdminUsername for help." if lang == 'en' else "📝 အကူအညီအတွက် @AdminUsername သို့ ဆက်သွယ်ပါ။"
         await event.respond(msg)
 
     elif event.text.startswith('http'):
@@ -214,7 +209,7 @@ async def process_dl(event):
         await wait_msg.delete()
     except Exception as e: await event.respond(f"❌ Error: {e}")
 
-# --- 7. FLASK DASHBOARD ---
+# --- 7. DASHBOARD ---
 @app.route('/')
 def index():
     all_users = users_ref.get() or {}
