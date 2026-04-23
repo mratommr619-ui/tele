@@ -1,19 +1,32 @@
-name: Bot Runner
+name: Telegram Downloader Bot Runner
+
 on:
   push:
-    branches: [ main ]
+    branches: [ main ] # Code အသစ် Push တင်တိုင်း Bot ကို အလိုအလျောက် စတင်မယ်
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '0 */6 * * *' # ၆ နာရီတစ်ခါ Bot ကို အလိုအလျောက် ပြန်နှိုးပေးမယ်
+  workflow_dispatch: # သင်ကိုယ်တိုင် Manual နှိုးချင်ရင်လည်း ခလုတ်နှိပ်ပြီး နှိုးလို့ရမယ်
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v3
-      - name: Install Python
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Set up Python
         uses: actions/setup-python@v4
-        with: {python-version: '3.9'}
-      - name: Install Deps
-        run: pip install telethon yt_dlp flask firebase-admin
-      - name: Run
+        with:
+          python-version: '3.9'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Create Downloads Folder
+        run: mkdir -p downloads
+
+      - name: Run Bot and Dashboard
         run: python app.py
