@@ -38,13 +38,11 @@ app = Flask(__name__)
 app.secret_key = "universal_super_key_fixed"
 user_temp_url = {}
 
-# --- 3. DATABASE LOGIC (Firebase with Auto-Downgrade) ---
+# --- 3. DATABASE LOGIC (Auto-Downgrade) ---
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
-    if not user:
-        return None
+    if not user: return None
     
-    # --- Auto Downgrade System ---
     tier = user.get('tier', 'free')
     expiry_str = user.get('expiry_date', '')
 
@@ -52,28 +50,17 @@ def get_user(uid):
         try:
             expiry_date = datetime.strptime(expiry_str, '%Y-%m-%d')
             if datetime.now() > expiry_date:
-                users_ref.child(str(uid)).update({
-                    'tier': 'free',
-                    'expiry_date': '',
-                    'daily_count': 0
-                })
+                users_ref.child(str(uid)).update({'tier': 'free', 'expiry_date': ''})
                 user['tier'] = 'free'
                 user['expiry_date'] = ''
-                print(f"⚠️ User {uid} expired. Downgraded to FREE.")
-        except Exception as e:
-            print(f"❌ Date check error: {e}")
-            
+        except: pass
     return user
 
 def init_user(uid):
     if not get_user(uid):
         users_ref.child(str(uid)).set({
-            'user_id': uid,
-            'tier': 'free',
-            'lang': 'en',
-            'expiry_date': '',
-            'daily_count': 0,
-            'created_at': datetime.now().strftime('%Y-%m-%d'),
+            'user_id': uid, 'tier': 'free', 'lang': 'en', 'expiry_date': '',
+            'daily_count': 0, 'created_at': datetime.now().strftime('%Y-%m-%d'),
             'last_download_date': datetime.now().strftime('%Y-%m-%d')
         })
 
@@ -85,7 +72,7 @@ def main_menu_btns(lang):
     return [[Button.text("👤 My Profile", resize=True), Button.text("💎 Buy Premium")],
             [Button.text("🌐 Language")]]
 
-# --- 5. LIMIT & QUALITY LOGIC ---
+# --- 5. LIMIT LOGIC ---
 def can_download(uid):
     u = get_user(uid)
     if not u: return False, "Error"
@@ -116,8 +103,7 @@ async def set_lang(event):
     lang = event.data.decode().split('_')[1]
     uid = event.sender_id
     users_ref.child(str(uid)).update({'lang': lang})
-    msg = "✅ အဆင်သင့်ဖြစ်ပါပြီ။" if lang == 'my' else "✅ Bot is ready!"
-    await event.edit(msg, buttons=main_menu_btns(lang))
+    await event.edit("✅ အဆင်သင့်ဖြစ်ပါပြီ။" if lang == 'my' else "✅ Bot is ready!", buttons=main_menu_btns(lang))
 
 @client.on(events.NewMessage)
 async def handle_text(event):
@@ -139,17 +125,17 @@ async def handle_text(event):
 ━━━━━━━━━━━━━━━━━━
    ** FREE PLAN **
 • တစ်ရက်လျှင် ၂ ခု ဒေါင်းနိုင်မည်။
-• သာမာန် Quality (360p) ပဲ ရွေးချယ်နိုင်မည်။
+• ဗီဒီယိုတစ်ခုစီ၏ အနိမ့်ဆုံး Quality သာ ရွေးချယ်နိုင်မည်။
 • သက်တမ်း မရှိ (အမြဲတမ်း)။
 
 🥈 **SILVER PLAN - 3,000 MMK (or) 1$ with any Crypto**
 • တစ်ရက်လျှင် ၁၀ ခု ဒေါင်းနိုင်မည်။
-• HD / 4K Quality ရွေးချယ်နိုင်မည်။
+• HD / 4K Quality အကုန်ရွေးချယ်နိုင်မည်။
 • သက်တမ်း ၃၀ ရက်။
 
 🥇 **GOLD PLAN - 5,000 MMK (or) 1.5$ with any Crypto**
 • Unlimited (ကန့်သတ်ချက်မရှိ) ဒေါင်းနိုင်မည်။
-• HD / 4K Quality ရွေးချယ်နိုင်မည်။
+• HD / 4K Quality အကုန်ရွေးချယ်နိုင်မည်။
 • သက်တမ်း ၃၀ ရက်။
 
 💳 **ငွေပေးချေရန်နည်းလမ်းများ**
@@ -163,7 +149,7 @@ async def handle_text(event):
 ━━━━━━━━━━━━━━━━━━
    ** FREE PLAN **
 • 2 downloads per day.
-• Standard Quality (360p) only.
+• Lowest quality available only.
 • No Expiry (Lifetime).
 
 🥈 **SILVER PLAN - 3,000 MMK (or) 1$ with any Crypto**
@@ -192,16 +178,22 @@ async def handle_text(event):
         try:
             with YoutubeDL({'quiet': True}) as ydl:
                 info = ydl.extract_info(event.text, download=False)
+                formats = [f for f in info.get('formats', []) if f.get('height')]
+                formats.sort(key=lambda x: x['height'])
+                
+                lowest_h = formats[0]['height'] if formats else None
                 buttons = []
-                formats = info.get('formats', [])
                 seen_heights = set()
+
                 for f in reversed(formats):
                     h = f.get('height')
-                    if h and h >= 144 and h not in seen_heights:
+                    if h not in seen_heights:
                         seen_heights.add(h)
-                        size_bytes = f.get('filesize') or f.get('filesize_approx') or 0
-                        size_mb = f"{size_bytes / (1024*1024):.1f} MB" if size_bytes > 0 else "N/A"
-                        icon = "🎬" if (u['tier'] != 'free' or h <= 360) else "🔒"
+                        size_mb = f"{(f.get('filesize') or f.get('filesize_approx') or 0) / (1024*1024):.1f} MB"
+                        if u['tier'] != 'free' or h == lowest_h:
+                            icon = "🎬"
+                        else:
+                            icon = "🔒"
                         buttons.append([Button.inline(f"{icon} {h}p - ({size_mb})", f"dl_{h}_{uid}")])
                 await event.respond(f"🎥 **{info.get('title')[:50]}**", buttons=buttons)
         except: await event.respond("❌ Link Error!")
@@ -209,33 +201,29 @@ async def handle_text(event):
 @client.on(events.CallbackQuery(pattern=b'dl_'))
 async def process_dl(event):
     _, res, uid = event.data.decode().split('_'); uid = int(uid); u = get_user(uid)
-    if u['tier'] == 'free' and int(res) > 360:
-        msg = "🔒 Premium ဝယ်ယူရန် လိုအပ်ပါသည်။" if u['lang'] == 'my' else "🔒 Premium required for this quality."
-        await event.answer(msg, alert=True); return
     
+    try:
+        with YoutubeDL({'quiet': True}) as ydl:
+            info = ydl.extract_info(user_temp_url[uid], download=False)
+            all_h = sorted([f.get('height') for f in info.get('formats', []) if f.get('height')])
+            if u['tier'] == 'free' and int(res) != all_h[0]:
+                await event.answer("🔒 Premium ဝယ်ယူရန် လိုအပ်ပါသည်။" if u['lang'] == 'my' else "🔒 Premium required.", alert=True); return
+    except: pass
+
     allowed, error_msg = can_download(uid)
-    if not allowed:
-        await event.answer(error_msg, alert=True); return
+    if not allowed: await event.answer(error_msg, alert=True); return
     
-    wait_text = f"🚀 {res}p ကို စတင်ဒေါင်းလုဒ်ဆွဲနေပါသည်..." if u['lang'] == 'my' else f"🚀 Starting download in {res}p..."
-    wait_msg = await event.edit(wait_text)
-    
+    wait_msg = await event.edit("🚀 Starting download...")
     path = f"downloads/{uid}_{int(time.time())}.mp4"
     if not os.path.exists('downloads'): os.makedirs('downloads')
     
     try:
         ydl_opts = {'format': f'bestvideo[height<={res}]+bestaudio/best', 'outtmpl': path, 'merge_output_format': 'mp4', 'quiet': True}
         with YoutubeDL(ydl_opts) as ydl: ydl.download([user_temp_url[uid]])
-        
-        up_text = "⬆️ Telegram သို့ ပို့နေပါသည် (2GB Support)..." if u['lang'] == 'my' else "⬆️ Uploading to Telegram (2GB Support)..."
-        await wait_msg.edit(up_text)
-        
-        caption = f"✅ {res}p ဒေါင်းလုဒ်ပြီးပါပြီ။" if u['lang'] == 'my' else f"✅ {res}p Download complete."
-        await client.send_file(event.chat_id, path, caption=caption, supports_streaming=True)
-        
+        await wait_msg.edit("⬆️ Uploading to Telegram...")
+        await client.send_file(event.chat_id, path, caption=f"✅ {res}p Complete.", supports_streaming=True)
         os.remove(path)
-        new_count = u['daily_count'] + 1
-        users_ref.child(str(uid)).update({'daily_count': new_count})
+        users_ref.child(str(uid)).update({'daily_count': u['daily_count'] + 1})
         await wait_msg.delete()
     except Exception as e: await event.respond(f"❌ Error: {e}")
 
@@ -254,26 +242,11 @@ def index():
         elif tier == 'gold': stats['gold'] += 1; stats['revenue'] += 5000
         c_date = data.get('created_at', 'Unknown')
         date_counts[c_date] = date_counts.get(c_date, 0) + 1
-
     chart_labels = sorted(date_counts.keys())[-7:]
     chart_data = [date_counts[d] for d in chart_labels]
     rev_logs = logs_ref.order_by_key().limit_to_last(10).get() or {}
     rev_list = sorted(rev_logs.values(), key=lambda x: x['date'], reverse=True) if rev_logs else []
-
     return render_template('index.html', users=user_list, stats=stats, chart_labels=chart_labels, chart_data=chart_data, revenue_logs=rev_list)
-
-@app.route('/broadcast', methods=['POST'])
-def broadcast():
-    msg = request.form.get('message')
-    all_u = users_ref.get() or {}
-    async def b_task():
-        for uid in all_u.keys():
-            try: await client.send_message(int(uid), f"📢 **Notification**\n\n{msg}")
-            except: pass
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    loop.run_until_complete(b_task())
-    return redirect(url_for('index'))
 
 @app.route('/edit/<int:uid>', methods=['POST'])
 def edit_user(uid):
@@ -288,5 +261,4 @@ def edit_user(uid):
 
 if __name__ == '__main__':
     Thread(target=lambda: app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)).start()
-    print("🚀 Bot & Dashboard Running...")
     client.run_until_disconnected()
