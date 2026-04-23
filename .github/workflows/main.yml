@@ -2,14 +2,15 @@ name: Telegram Downloader Bot Runner
 
 on:
   push:
-    branches: [ main ] # Code အသစ် Push တင်တိုင်း Bot ကို အလိုအလျောက် စတင်မယ်
+    branches: [ main ]
   schedule:
-    - cron: '0 */6 * * *' # ၆ နာရီတစ်ခါ Bot ကို အလိုအလျောက် ပြန်နှိုးပေးမယ်
-  workflow_dispatch: # သင်ကိုယ်တိုင် Manual နှိုးချင်ရင်လည်း ခလုတ်နှိပ်ပြီး နှိုးလို့ရမယ်
+    - cron: '0 */6 * * *' # ၆ နာရီတစ်ခါ Actions ကို အသစ်ပြန်နှိုးဖို့
+  workflow_dispatch: 
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 360 # အမြင့်ဆုံး ၆ နာရီ
 
     steps:
       - name: Checkout Code
@@ -25,8 +26,30 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Create Downloads Folder
-        run: mkdir -p downloads
-
-      - name: Run Bot and Dashboard
-        run: python app.py
+      - name: Run Bot in 5.5 Hour Loops
+        run: |
+          # Infinite Loop ပတ်မယ်
+          while true; do
+            echo "🚀 Bot စတင်ပတ်နေပြီ: $(date)"
+            
+            # Bot ကို Background မှာ run မယ်
+            python app.py &
+            BOT_PID=$!
+            
+            # ၅ နာရီခွဲ (၁၉၈၀၀ စက္ကန့်) စောင့်မယ်
+            echo "⏳ ၅ နာရီခွဲကြာအောင် Run ပါမည်..."
+            sleep 19800
+            
+            # Bot ကို ခဏသတ်မယ်
+            echo "🛑 Bot ကို ခေတ္တရပ်နားသည်..."
+            kill $BOT_PID || true
+            
+            # ၂ မိနစ် (၁၂၀ စက္ကန့်) နားမယ်
+            echo "💤 ၂ မိနစ် အနားယူနေသည်..."
+            sleep 120
+            
+            # အချိန် ၆ နာရီနီးပါးဖြစ်လာရင် Actions timeout မဖြစ်အောင် check မယ်
+            # GitHub Actions က build တစ်ခုကို ၆ နာရီပဲ ပေးလို့ loop တစ်ခါပတ်ပြီးရင် အလိုအလျောက် ရပ်သွားပါလိမ့်မယ်
+            # schedule (cron) က နောက်တစ်ခါ build အသစ်ပြန်နှိုးပေးမှာပါ
+            break 
+          done
