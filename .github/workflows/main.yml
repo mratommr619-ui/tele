@@ -4,13 +4,13 @@ on:
   push:
     branches: [ main ]
   schedule:
-    - cron: '0 */6 * * *' # ၆ နာရီတစ်ခါ Actions ကို အသစ်ပြန်နှိုးဖို့
+    - cron: '0 */6 * * *' # ၆ နာရီတစ်ခါ Actions အသစ်တစ်ခုကို အလိုအလျောက် ပြန်နှိုးမယ်
   workflow_dispatch: 
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 360 # အမြင့်ဆုံး ၆ နာရီ
+    timeout-minutes: 360 # အမြင့်ဆုံး ၆ နာရီအထိ ခွင့်ပြုထားတယ်
 
     steps:
       - name: Checkout Code
@@ -26,30 +26,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Bot in 5.5 Hour Loops
+      - name: Run Bot Loop
         run: |
-          # Infinite Loop ပတ်မယ်
-          while true; do
-            echo "🚀 Bot စတင်ပတ်နေပြီ: $(date)"
-            
-            # Bot ကို Background မှာ run မယ်
-            python app.py &
-            BOT_PID=$!
-            
-            # ၅ နာရီခွဲ (၁၉၈၀၀ စက္ကန့်) စောင့်မယ်
-            echo "⏳ ၅ နာရီခွဲကြာအောင် Run ပါမည်..."
-            sleep 19800
-            
-            # Bot ကို ခဏသတ်မယ်
-            echo "🛑 Bot ကို ခေတ္တရပ်နားသည်..."
-            kill $BOT_PID || true
-            
-            # ၂ မိနစ် (၁၂၀ စက္ကန့်) နားမယ်
-            echo "💤 ၂ မိနစ် အနားယူနေသည်..."
-            sleep 120
-            
-            # အချိန် ၆ နာရီနီးပါးဖြစ်လာရင် Actions timeout မဖြစ်အောင် check မယ်
-            # GitHub Actions က build တစ်ခုကို ၆ နာရီပဲ ပေးလို့ loop တစ်ခါပတ်ပြီးရင် အလိုအလျောက် ရပ်သွားပါလိမ့်မယ်
-            # schedule (cron) က နောက်တစ်ခါ build အသစ်ပြန်နှိုးပေးမှာပါ
-            break 
-          done
+          echo "🚀 Bot စတင်ပတ်နေပြီ: $(date)"
+          
+          # Bot ကို Background မှာ run မယ်
+          python app.py &
+          BOT_PID=$!
+          
+          # ၅ နာရီခွဲ (၁၉၈၀၀ စက္ကန့်) တိတိ Run ခိုင်းမယ်
+          echo "⏳ ၅ နာရီခွဲကြာအောင် Run ပါမည်..."
+          sleep 19800
+          
+          # အချိန်စေ့ရင် Python ကို အကုန်သတ်ပြီး script ကို အောင်မြင်စွာ ပိတ်မယ်
+          echo "🛑 ၅ နာရီခွဲပြည့်ပြီဖြစ်၍ ခေတ္တရပ်နားသည်..."
+          kill $BOT_PID || pkill python || true
+          
+          # GitHub Actions ကို အလုပ်ပြီးပြီဖြစ်ကြောင်း အသိပေးပြီး exit လုပ်မယ်
+          echo "✅ Task Completed. Waiting for the next schedule..."
+          exit 0
