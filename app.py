@@ -42,10 +42,8 @@ user_temp_url = {}
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
     if not user: return None
-    
     tier = user.get('tier', 'free')
     expiry_str = user.get('expiry_date', '')
-
     if tier != 'free' and expiry_str:
         try:
             expiry_date = datetime.strptime(expiry_str, '%Y-%m-%d')
@@ -64,13 +62,13 @@ def init_user(uid):
             'last_download_date': datetime.now().strftime('%Y-%m-%d')
         })
 
-# --- 4. KEYBOARDS ---
+# --- 4. KEYBOARDS (Button ၄ ခုစလုံး အပြည့်အစုံ) ---
 def main_menu_btns(lang):
     if lang == 'my':
         return [[Button.text("👤 ကျွန်ုပ်၏ Profile", resize=True), Button.text("💎 Premium ဝယ်ယူရန်")],
-                [Button.text("🌐 ဘာသာစကား (Language)")]]
+                [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]]
     return [[Button.text("👤 My Profile", resize=True), Button.text("💎 Buy Premium")],
-            [Button.text("🌐 Language")]]
+            [Button.text("🌐 Language"), Button.text("📝 Report / Upgrade")]]
 
 # --- 5. LIMIT LOGIC ---
 def can_download(uid):
@@ -115,7 +113,7 @@ async def handle_text(event):
 
     if event.text in ["👤 My Profile", "👤 ကျွန်ုပ်၏ Profile"]:
         limit_val = "10" if u['tier'] == 'silver' else ("Unlimited" if u['tier'] == 'gold' else "2")
-        exp = u['expiry_date'] if u['expiry_date'] else ("သက်တမ်းမရှိ" if lang == 'my' else "No Active Plan")
+        exp = u['expiry_date'] or ("သက်တမ်းမရှိ" if lang == 'my' else "No Active Plan")
         msg = f"👤 **Profile**\n🆔 ID: `{uid}`\n⭐ Plan: {u['tier'].upper()}\n📅 Expiry: {exp}\n📥 Today: {u['daily_count']}/{limit_val}"
         await event.respond(msg)
 
@@ -173,27 +171,25 @@ async def handle_text(event):
     elif event.text in ["🌐 Language", "🌐 ဘာသာစကား (Language)"]:
         await start(event)
 
+    elif event.text in ["📝 Report / Upgrade", "📝 Report"]:
+        msg = "📝 အခက်အခဲရှိပါက @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for issues."
+        await event.respond(msg)
+
     elif event.text.startswith('http'):
         user_temp_url[uid] = event.text
         try:
-            with YoutubeDL({'quiet': True}) as ydl:
+            with YoutubeDL({'quiet': True, 'no_warnings': True}) as ydl:
                 info = ydl.extract_info(event.text, download=False)
-                formats = [f for f in info.get('formats', []) if f.get('height')]
-                formats.sort(key=lambda x: x['height'])
-                
+                formats = sorted([f for f in info.get('formats', []) if f.get('height')], key=lambda x: x['height'])
                 lowest_h = formats[0]['height'] if formats else None
                 buttons = []
                 seen_heights = set()
-
                 for f in reversed(formats):
                     h = f.get('height')
                     if h not in seen_heights:
                         seen_heights.add(h)
                         size_mb = f"{(f.get('filesize') or f.get('filesize_approx') or 0) / (1024*1024):.1f} MB"
-                        if u['tier'] != 'free' or h == lowest_h:
-                            icon = "🎬"
-                        else:
-                            icon = "🔒"
+                        icon = "🎬" if (u['tier'] != 'free' or h == lowest_h) else "🔒"
                         buttons.append([Button.inline(f"{icon} {h}p - ({size_mb})", f"dl_{h}_{uid}")])
                 await event.respond(f"🎥 **{info.get('title')[:50]}**", buttons=buttons)
         except: await event.respond("❌ Link Error!")
@@ -201,22 +197,18 @@ async def handle_text(event):
 @client.on(events.CallbackQuery(pattern=b'dl_'))
 async def process_dl(event):
     _, res, uid = event.data.decode().split('_'); uid = int(uid); u = get_user(uid)
-    
     try:
         with YoutubeDL({'quiet': True}) as ydl:
             info = ydl.extract_info(user_temp_url[uid], download=False)
             all_h = sorted([f.get('height') for f in info.get('formats', []) if f.get('height')])
             if u['tier'] == 'free' and int(res) != all_h[0]:
-                await event.answer("🔒 Premium ဝယ်ယူရန် လိုအပ်ပါသည်။" if u['lang'] == 'my' else "🔒 Premium required.", alert=True); return
+                await event.answer("🔒 Premium ဝယ်ယူရန် လိုအပ်ပါသည်။", alert=True); return
     except: pass
-
-    allowed, error_msg = can_download(uid)
-    if not allowed: await event.answer(error_msg, alert=True); return
-    
+    allowed, err = can_download(uid)
+    if not allowed: await event.answer(err, alert=True); return
     wait_msg = await event.edit("🚀 Starting download...")
     path = f"downloads/{uid}_{int(time.time())}.mp4"
     if not os.path.exists('downloads'): os.makedirs('downloads')
-    
     try:
         ydl_opts = {'format': f'bestvideo[height<={res}]+bestaudio/best', 'outtmpl': path, 'merge_output_format': 'mp4', 'quiet': True}
         with YoutubeDL(ydl_opts) as ydl: ydl.download([user_temp_url[uid]])
@@ -233,29 +225,21 @@ def index():
     all_users = users_ref.get() or {}
     stats = {'total': len(all_users), 'silver': 0, 'gold': 0, 'revenue': 0}
     user_list = []
-    date_counts = {}
     for uid, data in all_users.items():
         data['user_id'] = uid
         user_list.append(data)
         tier = data.get('tier', 'free').lower()
         if tier == 'silver': stats['silver'] += 1; stats['revenue'] += 3000
         elif tier == 'gold': stats['gold'] += 1; stats['revenue'] += 5000
-        c_date = data.get('created_at', 'Unknown')
-        date_counts[c_date] = date_counts.get(c_date, 0) + 1
-    chart_labels = sorted(date_counts.keys())[-7:]
-    chart_data = [date_counts[d] for d in chart_labels]
-    rev_logs = logs_ref.order_by_key().limit_to_last(10).get() or {}
-    rev_list = sorted(rev_logs.values(), key=lambda x: x['date'], reverse=True) if rev_logs else []
-    return render_template('index.html', users=user_list, stats=stats, chart_labels=chart_labels, chart_data=chart_data, revenue_logs=rev_list)
+    return render_template('index.html', users=user_list, stats=stats)
 
 @app.route('/edit/<int:uid>', methods=['POST'])
 def edit_user(uid):
     tier, exp = request.form.get('tier'), request.form.get('expiry_date')
     u = get_user(uid)
     if u and u.get('tier') != tier:
-        amt = 3000 if tier == 'silver' else (5000 if tier == 'gold' else 0)
-        if amt > 0:
-            logs_ref.push({'date': datetime.now().strftime('%Y-%m-%d %H:%M'), 'user_id': uid, 'amount': amt, 'plan': tier.upper()})
+        amt = 3000 if tier == 'silver' else 5000 if tier == 'gold' else 0
+        if amt > 0: logs_ref.push({'date': datetime.now().strftime('%Y-%m-%d %H:%M'), 'user_id': uid, 'amount': amt, 'plan': tier.upper()})
     users_ref.child(str(uid)).update({'tier': tier, 'expiry_date': exp})
     return redirect(url_for('index'))
 
