@@ -29,7 +29,7 @@ firebase_admin.initialize_app(cred, {
     'databaseURL': 'https://tele-2da78-default-rtdb.asia-southeast1.firebasedatabase.app/' 
 })
 users_ref = db.reference('users')
-logs_ref = db.reference('revenue_logs') # Revenue Logs အတွက် အသစ်ထည့်ထားသည်
+logs_ref = db.reference('revenue_logs')
 
 from telethon import TelegramClient, events, Button
 from yt_dlp import YoutubeDL
@@ -38,9 +38,32 @@ app = Flask(__name__)
 app.secret_key = "universal_super_key_fixed"
 user_temp_url = {}
 
-# --- 3. DATABASE LOGIC (Firebase) ---
+# --- 3. DATABASE LOGIC (Firebase with Auto-Downgrade) ---
 def get_user(uid):
-    return users_ref.child(str(uid)).get()
+    user = users_ref.child(str(uid)).get()
+    if not user:
+        return None
+    
+    # --- Auto Downgrade System ---
+    tier = user.get('tier', 'free')
+    expiry_str = user.get('expiry_date', '')
+
+    if tier != 'free' and expiry_str:
+        try:
+            expiry_date = datetime.strptime(expiry_str, '%Y-%m-%d')
+            if datetime.now() > expiry_date:
+                users_ref.child(str(uid)).update({
+                    'tier': 'free',
+                    'expiry_date': '',
+                    'daily_count': 0
+                })
+                user['tier'] = 'free'
+                user['expiry_date'] = ''
+                print(f"⚠️ User {uid} expired. Downgraded to FREE.")
+        except Exception as e:
+            print(f"❌ Date check error: {e}")
+            
+    return user
 
 def init_user(uid):
     if not get_user(uid):
@@ -50,7 +73,7 @@ def init_user(uid):
             'lang': 'en',
             'expiry_date': '',
             'daily_count': 0,
-            'created_at': datetime.now().strftime('%Y-%m-%d'), # Chart အတွက် ရက်စွဲထည့်သည်
+            'created_at': datetime.now().strftime('%Y-%m-%d'),
             'last_download_date': datetime.now().strftime('%Y-%m-%d')
         })
 
@@ -222,36 +245,22 @@ def index():
     all_users = users_ref.get() or {}
     stats = {'total': len(all_users), 'silver': 0, 'gold': 0, 'revenue': 0}
     user_list = []
-    
-    # Chart Data အတွက် ရက်စွဲအလိုက် စာရင်းတွက်ခြင်း
     date_counts = {}
-    
     for uid, data in all_users.items():
         data['user_id'] = uid
         user_list.append(data)
-        
         tier = data.get('tier', 'free').lower()
         if tier == 'silver': stats['silver'] += 1; stats['revenue'] += 3000
         elif tier == 'gold': stats['gold'] += 1; stats['revenue'] += 5000
-        
-        # Created Date အလိုက် Chart အတွက် တွက်သည်
         c_date = data.get('created_at', 'Unknown')
         date_counts[c_date] = date_counts.get(c_date, 0) + 1
 
-    # Chart Labels & Data
-    chart_labels = sorted(date_counts.keys())[-7:] # နောက်ဆုံး ၇ ရက်
+    chart_labels = sorted(date_counts.keys())[-7:]
     chart_data = [date_counts[d] for d in chart_labels]
-
-    # Revenue Logs ယူခြင်း
     rev_logs = logs_ref.order_by_key().limit_to_last(10).get() or {}
     rev_list = sorted(rev_logs.values(), key=lambda x: x['date'], reverse=True) if rev_logs else []
 
-    return render_template('index.html', 
-                           users=user_list, 
-                           stats=stats, 
-                           chart_labels=chart_labels, 
-                           chart_data=chart_data, 
-                           revenue_logs=rev_list)
+    return render_template('index.html', users=user_list, stats=stats, chart_labels=chart_labels, chart_data=chart_data, revenue_logs=rev_list)
 
 @app.route('/broadcast', methods=['POST'])
 def broadcast():
@@ -264,25 +273,16 @@ def broadcast():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     loop.run_until_complete(b_task())
-    flash(f"Broadcast sent successfully.")
     return redirect(url_for('index'))
 
 @app.route('/edit/<int:uid>', methods=['POST'])
 def edit_user(uid):
     tier, exp = request.form.get('tier'), request.form.get('expiry_date')
-    
-    # Tier ပြောင်းလျှင် Revenue Log ထဲ မှတ်တမ်းသွင်းမည်
     u = get_user(uid)
     if u and u.get('tier') != tier:
         amt = 3000 if tier == 'silver' else (5000 if tier == 'gold' else 0)
         if amt > 0:
-            logs_ref.push({
-                'date': datetime.now().strftime('%Y-%m-%d %H:%M'),
-                'user_id': uid,
-                'amount': amt,
-                'plan': tier.upper()
-            })
-
+            logs_ref.push({'date': datetime.now().strftime('%Y-%m-%d %H:%M'), 'user_id': uid, 'amount': amt, 'plan': tier.upper()})
     users_ref.child(str(uid)).update({'tier': tier, 'expiry_date': exp})
     return redirect(url_for('index'))
 
