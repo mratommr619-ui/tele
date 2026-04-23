@@ -38,7 +38,7 @@ app = Flask(__name__)
 app.secret_key = "universal_super_key_fixed"
 user_temp_url = {}
 
-# --- 3. DATABASE LOGIC (Auto-Downgrade) ---
+# --- 3. DATABASE LOGIC ---
 def get_user(uid):
     user = users_ref.child(str(uid)).get()
     if not user: return None
@@ -105,7 +105,10 @@ async def set_lang(event):
     lang = event.data.decode().split('_')[1]
     uid = event.sender_id
     users_ref.child(str(uid)).update({'lang': lang})
-    await event.edit("✅ Bot is ready!", buttons=main_menu_btns(lang))
+    
+    msg = "✅ အဆင်သင့်ဖြစ်ပါပြီ။" if lang == 'my' else "✅ Bot is ready!"
+    await event.delete()
+    await client.send_message(uid, msg, buttons=main_menu_btns(lang))
 
 @client.on(events.NewMessage)
 async def handle_text(event):
@@ -132,7 +135,7 @@ async def handle_text(event):
 
 🥈 **SILVER PLAN - 3,000 MMK (or) 1.0 USDT**
 • တစ်ရက်လျှင် ၁၀ ခု ဒေါင်းနိုင်မည်။
-• Quality အကုန်ရွေးချယ်နိုင်မည်။ 
+• HD / 4K Quality အကုန်ရွေးချယ်နိုင်မည်။
 • ဖိုင်ဆိုဒ် **2GB အထိ** ဒေါင်းလုဒ်ဆွဲနိုင်မည်။
 • သက်တမ်း **ရက်ပေါင်း ၃၀**။
 
@@ -143,7 +146,7 @@ async def handle_text(event):
 • သက်တမ်း **ရက်ပေါင်း ၃၀**။
 
 💳 **ငွေပေးချေရန်နည်းလမ်းများ**
-💰 KBZPay/AYAPay: `09695616691` (Thet Oo)
+💰 KBZPay: `09695616691` (Thet Oo)
 🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
 ⚠️ **မှတ်ချက်:** Note တွင် သင်၏ ID: `{uid}` ကို မဖြစ်မနေထည့်ပေးပါ။
 ━━━━━━━━━━━━━━━━━━"""
@@ -164,7 +167,7 @@ async def handle_text(event):
 • Supports files up to **2GB**.
 • Validity: **30 Days**.
 
-💰 KBZPay/AYAPay: `09695616691`
+💰 KBZPay: `09695616691`
 🌐 Crypto (BEP20): `0x56824c51be35937da7E60a6223E82cD1795984cC`
 ⚠️ **Note:** Include your ID: `{uid}` in payment note.
 ━━━━━━━━━━━━━━━━━━"""
@@ -174,7 +177,7 @@ async def handle_text(event):
         await start(event)
         
     elif event.text in ["📝 Report / Upgrade", "📝 Report"]:
-        msg = "📝 အခက်အခဲရှိပါက @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for any issues."
+        msg = "📝 အခက်အခဲရှိပါက @AdminUsername သို့ ဆက်သွယ်ပါ။" if lang == 'my' else "📝 Contact @AdminUsername for issues."
         await event.respond(msg)
 
     elif event.text.startswith('http'):
@@ -225,7 +228,7 @@ async def process_dl(event):
         await wait_msg.delete()
     except Exception as e: await event.respond(f"❌ Error: {e}")
 
-# --- 7. FLASK DASHBOARD (သေချာထည့်ပေးထားသည်) ---
+# --- 7. FLASK DASHBOARD ---
 @app.route('/')
 def index():
     all_users = users_ref.get() or {}
