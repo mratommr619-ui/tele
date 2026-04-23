@@ -6,6 +6,9 @@
     <title>Admin Business Dashboard</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+
     <style>
         :root {
             --primary: #4361ee;
@@ -95,8 +98,6 @@
             transition: 0.3s;
         }
 
-        .btn-broadcast:hover { background: var(--secondary); box-shadow: 0 5px 15px rgba(67, 97, 238, 0.3); }
-
         .chart-section {
             background: white;
             padding: 25px;
@@ -138,8 +139,6 @@
         th, td { text-align: left; padding: 15px; border-bottom: 1px solid #f0f0f0; }
         th { font-weight: 600; color: #888; text-transform: uppercase; font-size: 12px; }
         
-        tr:hover { background-color: #f8f9fa; }
-
         code { 
             background: #e9ecef; 
             padding: 4px 8px; 
@@ -154,7 +153,6 @@
             border: 1px solid #ddd; 
             border-radius: 6px; 
             background: #fff;
-            font-family: inherit;
         }
 
         .btn-save { 
@@ -165,10 +163,7 @@
             border-radius: 6px; 
             cursor: pointer; 
             font-size: 13px;
-            transition: 0.3s;
         }
-
-        .btn-save:hover { background: #000; transform: scale(1.05); }
 
         .dl-count { font-weight: 700; color: var(--primary); }
         .infinity { font-size: 20px; color: var(--warning); }
@@ -181,13 +176,7 @@
             margin-bottom: 2px;
         }
 
-        /* Table wrapper for mobile scrolling */
         .table-responsive { overflow-x: auto; }
-
-        @media (max-width: 768px) {
-            .section-header { flex-direction: column; align-items: flex-start; }
-            #searchInput { width: 100%; }
-        }
     </style>
 </head>
 <body>
@@ -200,70 +189,25 @@
     <div class="row-stats">
         <div class="card bg-blue">
             <p><i class="fas fa-users"></i> Total Users</p>
-            <h3>{{ stats.total }}</h3>
+            <h3 id="total-users">0</h3>
         </div>
         <div class="card bg-green">
             <p><i class="fas fa-money-bill-wave"></i> Lifetime Revenue</p>
-            <h3>{{ stats.revenue }} MMK</h3>
+            <h3 id="total-revenue">0 MMK</h3>
         </div>
         <div class="card bg-info">
             <p><i class="fas fa-medal"></i> Silver Users</p>
-            <h3>{{ stats.silver }}</h3>
+            <h3 id="total-silver">0</h3>
         </div>
         <div class="card bg-gold">
             <p><i class="fas fa-crown"></i> Gold Users</p>
-            <h3>{{ stats.gold }}</h3>
+            <h3 id="total-gold">0</h3>
         </div>
     </div>
 
     <div class="chart-section">
         <h3 class="title"><i class="fas fa-chart-area"></i> New Users Per Day</h3>
         <canvas id="userGrowthChart" style="max-height: 250px;"></canvas>
-    </div>
-
-    <div class="broadcast-box">
-        <h3 style="margin: 0;"><i class="fas fa-bullhorn"></i> Broadcast Message</h3>
-        <p style="font-size: 13px; color: #666;">User အားလုံးဆီ သတိပေးချက်စာသားများ ပို့ရန်</p>
-        <form action="/broadcast" method="POST">
-            <textarea name="message" placeholder="စာသားရိုက်ထည့်ပါ..." required></textarea>
-            <button type="submit" class="btn-broadcast">
-                <i class="fas fa-paper-plane"></i> Send to All Users
-            </button>
-        </form>
-    </div>
-
-    <div class="section">
-        <div class="section-header">
-            <h3 class="title"><i class="fas fa-history"></i> Recent Revenue Logs</h3>
-        </div>
-        <div class="table-responsive" style="max-height: 250px;">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>User ID</th>
-                        <th>Amount</th>
-                        <th>Plan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% if revenue_logs %}
-                        {% for log in revenue_logs %}
-                        <tr>
-                            <td>{{ log.date }}</td>
-                            <td><code>{{ log.user_id }}</code></td>
-                            <td style="color: #2ec4b6; font-weight: bold;">+ {{ log.amount }} MMK</td>
-                            <td>{{ log.plan }}</td>
-                        </tr>
-                        {% endfor %}
-                    {% else %}
-                        <tr>
-                            <td colspan="4" style="text-align: center; color: #888;">No revenue logs found.</td>
-                        </tr>
-                    {% endif %}
-                </tbody>
-            </table>
-        </div>
     </div>
 
     <div class="section">
@@ -283,95 +227,134 @@
                         <th>Action</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for user in users %}
-                    <tr>
-                        <form action="/edit/{{ user.user_id }}" method="POST">
-                            <td><code>{{ user.user_id }}</code></td>
-                            <td>
-                                <select name="tier">
-                                    <option value="free" {% if user.tier.lower() == 'free' %}selected{% endif %}>Free Plan</option>
-                                    <option value="silver" {% if user.tier.lower() == 'silver' %}selected{% endif %}>Silver Plan</option>
-                                    <option value="gold" {% if user.tier.lower() == 'gold' %}selected{% endif %}>Gold Plan (VIP)</option>
-                                </select>
-                            </td>
-                            <td style="text-align: center;">
-                                <span class="dl-count">
-                                    {{ user.daily_count }} / 
-                                    {% if user.tier.lower() == 'free' %} 2
-                                    {% elif user.tier.lower() == 'silver' %} 10
-                                    {% else %} <span class="infinity">∞</span>
-                                    {% endif %}
-                                </span>
-                            </td>
-                            <td>
-                                {% if user.tier.lower() == 'free' or not user.expiry_date %}
-                                    <span class="free-label">CURRENT: NONE</span>
-                                {% endif %}
-                                <input type="date" name="expiry_date" value="{{ user.expiry_date if user.expiry_date else '' }}">
-                            </td>
-                            <td>
-                                <button type="submit" class="btn-save">
-                                    <i class="fas fa-save"></i> Save
-                                </button>
-                            </td>
-                        </form>
-                    </tr>
-                    {% endfor %}
-                </tbody>
+                <tbody id="user-table-body">
+                    </tbody>
             </table>
         </div>
     </div>
 </div>
 
 <script>
-// Search Functionality
-function searchTable() {
-    var input, filter, table, tr, td, i, txtValue;
-    input = document.getElementById("searchInput");
-    filter = input.value.toUpperCase();
-    table = document.getElementById("userTable");
-    tr = table.getElementsByTagName("tr");
+    // --- FIREBASE CONFIG ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyAgcI9MonUyBsOVGSYm7lynRPqvEanKye0",
+        databaseURL: "https://tele-2da78-default-rtdb.asia-southeast1.firebasedatabase.app/",
+        projectId: "tele-2da78",
+    };
 
-    for (i = 1; i < tr.length; i++) {
-        td = tr[i].getElementsByTagName("td")[0];
-        if (td) {
-            txtValue = td.textContent || td.innerText;
-            if (txtValue.toUpperCase().indexOf(filter) > -1) {
-                tr[i].style.display = "";
-            } else {
-                tr[i].style.display = "none";
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let chart; // Chart instance
+
+    // --- DATA LOADING & SYNC ---
+    db.ref('users').on('value', (snapshot) => {
+        const users = snapshot.val();
+        let tableHtml = '';
+        let stats = { total: 0, silver: 0, gold: 0, revenue: 0 };
+        let dateCounts = {};
+
+        for (let uid in users) {
+            let u = users[uid];
+            stats.total++;
+            
+            // Stats Calculation
+            const tier = (u.tier || 'free').toLowerCase();
+            if (tier === 'silver') { stats.silver++; stats.revenue += 3000; }
+            if (tier === 'gold') { stats.gold++; stats.revenue += 5000; }
+
+            // Chart Data Calculation
+            let date = u.created_at || 'Unknown';
+            dateCounts[date] = (dateCounts[date] || 0) + 1;
+
+            // Table HTML
+            tableHtml += `
+                <tr>
+                    <td><code>${uid}</code></td>
+                    <td>
+                        <select id="tier-${uid}">
+                            <option value="free" ${tier === 'free' ? 'selected' : ''}>Free Plan</option>
+                            <option value="silver" ${tier === 'silver' ? 'selected' : ''}>Silver Plan</option>
+                            <option value="gold" ${tier === 'gold' ? 'selected' : ''}>Gold Plan (VIP)</option>
+                        </select>
+                    </td>
+                    <td style="text-align: center;">
+                        <span class="dl-count">
+                            ${u.daily_count || 0} / 
+                            ${tier === 'free' ? '2' : (tier === 'silver' ? '10' : '<span class="infinity">∞</span>')}
+                        </span>
+                    </td>
+                    <td>
+                        ${(tier === 'free' || !u.expiry_date) ? '<span class="free-label">CURRENT: NONE</span>' : ''}
+                        <input type="date" id="exp-${uid}" value="${u.expiry_date || ''}">
+                    </td>
+                    <td>
+                        <button class="btn-save" onclick="updateUser('${uid}')">
+                            <i class="fas fa-save"></i> Save
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }
+
+        // Update UI
+        document.getElementById('user-table-body').innerHTML = tableHtml;
+        document.getElementById('total-users').innerText = stats.total;
+        document.getElementById('total-silver').innerText = stats.silver;
+        document.getElementById('total-gold').innerText = stats.gold;
+        document.getElementById('total-revenue').innerText = stats.revenue + " MMK";
+
+        // Update Chart
+        updateChart(dateCounts);
+    });
+
+    // --- SAVE FUNCTION ---
+    window.updateUser = function(uid) {
+        const tier = document.getElementById(`tier-${uid}`).value;
+        const exp = document.getElementById(`exp-${uid}`).value;
+        
+        db.ref('users/' + uid).update({
+            tier: tier,
+            expiry_date: exp
+        }).then(() => alert("✅ Saved Successfully!"));
+    };
+
+    // --- SEARCH FUNCTION ---
+    window.searchTable = function() {
+        let filter = document.getElementById("searchInput").value.toUpperCase();
+        let tr = document.getElementById("userTable").getElementsByTagName("tr");
+        for (let i = 1; i < tr.length; i++) {
+            let td = tr[i].getElementsByTagName("td")[0];
+            if (td) {
+                let txt = td.textContent || td.innerText;
+                tr[i].style.display = txt.toUpperCase().indexOf(filter) > -1 ? "" : "none";
             }
         }
-    }
-}
+    };
 
-// Chart.js Configuration
-const ctx = document.getElementById('userGrowthChart').getContext('2d');
-new Chart(ctx, {
-    type: 'line',
-    data: {
-        labels: {{ chart_labels | tojson | safe if chart_labels else [] }}, 
-        datasets: [{
-            label: 'New Users',
-            data: {{ chart_data | tojson | safe if chart_data else [] }},
-            borderColor: '#4361ee',
-            tension: 0.3,
-            fill: true,
-            backgroundColor: 'rgba(67, 97, 238, 0.1)'
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-            y: {
-                beginAtZero: true,
-                ticks: { stepSize: 1 }
-            }
-        }
+    // --- CHART FUNCTION ---
+    function updateChart(dateCounts) {
+        const labels = Object.keys(dateCounts).sort().slice(-7);
+        const data = labels.map(l => dateCounts[l]);
+
+        if (chart) chart.destroy();
+        const ctx = document.getElementById('userGrowthChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'New Users',
+                    data: data,
+                    borderColor: '#4361ee',
+                    tension: 0.3,
+                    fill: true,
+                    backgroundColor: 'rgba(67, 97, 238, 0.1)'
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
     }
-});
 </script>
 </body>
 </html>
